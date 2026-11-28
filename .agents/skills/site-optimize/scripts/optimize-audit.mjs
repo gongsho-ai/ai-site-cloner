@@ -226,6 +226,83 @@ const RULES = [
     },
   },
   {
+    cls: "dead-onload-shim",
+    cms: "generic",
+    check(ctx) {
+      const { $ } = ctx;
+      const out = [];
+      const defRe = /function\s+addLoadEvent\s*\(\s*func\s*\)/;
+      const cdataRe = /<!\[CDATA\[|\]\]>/;
+      const defCount = (ctx.text.match(/function\s+addLoadEvent\s*\(/g) || []).length;
+      const callCount = (ctx.text.match(/addLoadEvent\s*\(/g) || []).length;
+      const hasCallers = callCount > defCount;
+      $("script:not([src])").each((_, el) => {
+        const inner = $(el).html() || "";
+        if (cdataRe.test(inner)) return; // covered by legacy-cdata-wrapper
+        if (!defRe.test(inner)) return;
+        if (hasCallers) {
+          out.push({
+            sig: "legacy addLoadEvent onload shim",
+            group: "REVIEW",
+            reason:
+              "legacy window.onload chainer is called somewhere on the page — confirm callers are dead too",
+            action: "remove callers first, then delete this script block",
+            bytes: outerLen($, el),
+          });
+        } else {
+          out.push({
+            sig: "legacy addLoadEvent onload shim",
+            group: "SAFE",
+            reason:
+              "defines legacy window.onload chainer but never called on page " +
+              "(old WP.com head block, CDATA-wrapped upstream)",
+            action: "delete the whole script block",
+            bytes: outerLen($, el),
+          });
+        }
+      });
+      return out;
+    },
+  },
+  {
+    cls: "legacy-cdata-wrapper",
+    cms: "generic",
+    check(ctx) {
+      const { $ } = ctx;
+      const out = [];
+      const shimDefRe = /function\s+addLoadEvent\s*\(\s*func\s*\)/;
+      const defCount = (ctx.text.match(/function\s+addLoadEvent\s*\(/g) || []).length;
+      const callCount = (ctx.text.match(/addLoadEvent\s*\(/g) || []).length;
+      $("script:not([src])").each((_, el) => {
+        const inner = $(el).html() || "";
+        if (!/<!\[CDATA\[|\]\]>/.test(inner)) return;
+        const deadShim = shimDefRe.test(inner) && callCount <= defCount;
+        out.push(
+          deadShim
+            ? {
+                sig: "legacy CDATA-wrapped onload shim",
+                group: "SAFE",
+                reason:
+                  "CDATA-wrapped legacy window.onload chainer never called on page — " +
+                  "delete the whole block",
+                action: "delete the whole script block",
+                bytes: outerLen($, el),
+              }
+            : {
+                sig: "legacy CDATA-wrapped script",
+                group: "REVIEW",
+                reason: "inline script wrapped in legacy CDATA markers (old XHTML comment hack)",
+                action:
+                  "strip-comments pass removes the markers; delete the whole block " +
+                  "only if its code is dead",
+                bytes: outerLen($, el),
+              }
+        );
+      });
+      return out;
+    },
+  },
+  {
     cls: "remote-login",
     cms: "wordpress",
     check(ctx) {

@@ -46,6 +46,8 @@ The script is read-only (exit 0 always) and prints two groups:
 | ------------------------------------------------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `dead-css` (SAFE)                                             | SAFE   | `<style>` block whose classes/ids appear nowhere in the page markup or scripts — delete the block                                                                                                                                                   |
 | `dead-emoji-loader`, `dead-rtl-loader`, `dead-search-sampler` | SAFE   | Loader plus its settings with the guard proven (zero emoji chars in visible text; no `dir=rtl`; no search UI and unconsumed vars) — remove loader together with its settings                                                                        |
+| `dead-onload-shim`                                            | SAFE   | Inline legacy `window.onload` chainer (`function addLoadEvent(func)`) defined but never called — delete the whole `<script>` block (REVIEW when callers exist on the page)                                                                          |
+| `legacy-cdata-wrapper`                                        | REVIEW | Any inline `<script>` containing CDATA markers (`<![CDATA[` / `]]>`, including `/*`-commented forms) — strip-comments removes the markers; delete the whole block by hand only if its code is dead (dead shim inside reports SAFE)                  |
 | `junk-meta`                                                   | SAFE   | Nonstandard keys, empty `content`/`alt` on tags that require values, CMS boilerplate values — delete the tag (or write real copy)                                                                                                                   |
 | `dead-css` (REVIEW)                                           | REVIEW | Classes absent from markup but named in script text (possible dynamic use, e.g. carousel) — confirm, then delete                                                                                                                                    |
 | `dead-runtime`, `remote-login`                                | REVIEW | Script whose required markup is absent, or backend flow inert without a live CMS — drop the include/block together with its settings                                                                                                                |
@@ -128,7 +130,7 @@ counts balance; pages render clean.
 ## CMS specifics
 
 The orchestrator (`site-clone`) passes the detected `cms` value (also
-recorded in `<site-dir>/.pipeline.json`) — follow only the matching
+recorded in `./<domain>.clone-report.pipeline.manifest.json`) — follow only the matching
 subsection below. The audit's per-rule `cms` tags mirror this split.
 
 - **WordPress**: `dead-emoji-loader`, `dead-rtl-loader`,
