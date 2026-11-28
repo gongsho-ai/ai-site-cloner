@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // detect-cms.mjs — fingerprint which CMS built a static mirror.
-// Usage: node detect-cms.mjs <site-dir>
-// Read-only except for writing <site-dir>/.pipeline.json with the result.
+// Usage: node detect-cms.mjs <site-dir>   (run from the repo root)
+// Read-only except for writing ./<domain>.clone-report.pipeline.manifest.json
+// (repo root, next to the manifest — never inside the mirror).
 // Prints `cms=<wordpress|squarespace|ghost|generic>` plus the evidence.
 // Exit 0 always — generic is a valid answer, not a failure.
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 
 const siteDir = process.argv[2];
 if (!siteDir) {
@@ -102,6 +103,8 @@ const record = {
   detector: "site-fetch/detect-cms.mjs",
   evidence: evidence.slice(0, 8),
 };
-writeFileSync(join(root, ".pipeline.json"), JSON.stringify(record, null, 2) + "\n");
+const statePath = join(process.cwd(), `${basename(root)}.clone-report.pipeline.manifest.json`);
+writeFileSync(statePath, JSON.stringify(record, null, 2) + "\n");
 console.log(`cms=${cms}`);
 for (const e of record.evidence) console.log(`  ${e}`);
+console.log(`wrote ${statePath}`);

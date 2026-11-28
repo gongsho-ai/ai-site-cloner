@@ -1,7 +1,8 @@
 // flatten.mjs — Pass 3: collapse an HTTrack multi-host mirror into one servable tree.
-// Usage: node flatten.mjs <mirror-dir> <site-dir> <main-host>
+// Usage: node flatten.mjs <mirror-dir> <site-dir> <main-host>   (run from the repo root)
 // Moves main-host contents + asset-host dirs up one level, drops one ../ from
-// cross-host refs, strips tracking params, fixes root hrefs, writes .mirror-info.json.
+// cross-host refs, strips tracking params, fixes root hrefs, writes
+// ./<domain>.clone-report.mirror-info.manifest.json (repo root — never inside the mirror).
 // Re-clone safe: an existing destination is first moved aside to <site>-prev.
 import {
   existsSync,
@@ -11,7 +12,7 @@ import {
   renameSync,
   mkdirSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 
 const [mirrorArg, siteArg, mainHost] = process.argv.slice(2);
 if (!mirrorArg || !siteArg || !mainHost) {
@@ -120,10 +121,12 @@ for (const f of textFiles(site)) {
   }
 }
 
+const statePath = join(process.cwd(), `${basename(site)}.clone-report.mirror-info.manifest.json`);
 writeFileSync(
-  join(site, ".mirror-info.json"),
+  statePath,
   JSON.stringify({ main_host: mainHost, asset_hosts: assetHosts }, null, 2) + "\n"
 );
+console.log(`wrote ${statePath}`);
 console.log(
   `flatten done: ${files} files rewritten, ${refs} cross-host ref fixes, ${tracked} tracking URLs cleaned, ${roots} root-href rewrites, ${skippedBinary} binary skipped`
 );

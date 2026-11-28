@@ -6,8 +6,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import * as cheerio from "cheerio";
 
-const MANIFEST = "assets/.site-cleanup.json";
-const DROP = new Set([".mirror-info.json"]);
+const DROP = new Set([".mirror-info.json"]); // legacy in-tree copy (pre-move mirrors)
 const ROOT_META = new Set(["osd.xml", "robots.txt", "favicon.ico"]);
 const FONT_EXT = new Set([".ttf", ".otf", ".woff", ".woff2", ".eot"]);
 const IMG_EXT = new Set([".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".svg", ".ico"]);
@@ -20,12 +19,17 @@ if (!siteDir) {
   process.exit(2);
 }
 
-try {
-  await fs.access(path.join(siteDir, MANIFEST));
-  console.error("refusing: already organized (assets/.site-cleanup.json exists)");
-  process.exit(2);
-} catch {
-  /* not organized yet */
+const domain = path.basename(siteDir);
+const MANIFEST = path.resolve(process.cwd(), `${domain}.clone-report.site-cleanup.manifest.json`);
+const MIRROR_INFO = path.resolve(process.cwd(), `${domain}.clone-report.mirror-info.manifest.json`);
+for (const seen of [MANIFEST, path.join(siteDir, "assets/.site-cleanup.json")]) {
+  try {
+    await fs.access(seen);
+    console.error(`refusing: already organized (${seen} exists)`);
+    process.exit(2);
+  } catch {
+    /* not organized yet */
+  }
 }
 
 async function walk(dir) {
@@ -320,7 +324,7 @@ if (dryRun) {
   }
   const deduped = moves.filter((m) => m.deduped).length;
   console.log(
-    `verify after apply: file count must be ${files.length - dropped.length - deduped + 1} (${files.length} scanned - ${dropped.length} dropped - ${deduped} deduped + 1 manifest)`
+    `verify after apply: file count must be ${files.length - dropped.length - deduped} (${files.length} scanned - ${dropped.length} dropped - ${deduped} deduped; manifest lives at the repo root)`
   );
   process.exit(0);
 }
@@ -389,11 +393,18 @@ for (const d of [...empties].sort((a, b) => b.length - a.length)) {
     /* non-empty: keep */
   }
 }
-await fs.mkdir(path.dirname(path.join(siteDir, MANIFEST)), { recursive: true });
-await fs.writeFile(
-  path.join(siteDir, MANIFEST),
-  JSON.stringify({ version: 1, moves, dropped, rewrites }, null, 2)
-);
+await fs.writeFile(MANIFEST, JSON.stringify({ version: 1, moves, dropped, rewrites }, null, 2));
+// The fetch-stage mirror-info has served its purpose (localize-srcset already
+// ran); drop the root copy so no tooling state lingers anywhere.
+try {
+  await fs.unlink(MIRROR_INFO);
+  dropped.push({
+    rel: `${domain}.clone-report.mirror-info.manifest.json (repo root)`,
+    action: "drop",
+  });
+} catch {
+  /* already gone */
+}
 console.log(
   `organized: ${moves.filter((m) => !m.deduped).length} moved, ${moves.filter((m) => m.deduped).length} deduped, ${dropped.length} dropped, ${rewrites.length} files rewritten`
 );

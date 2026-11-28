@@ -61,10 +61,18 @@ for (const f of files) {
 }
 
 let pipeline = { cms: "unknown (detection not run)", detectedAt: null, evidence: [] };
-try {
-  pipeline = JSON.parse(await fs.readFile(path.join(siteDir, ".pipeline.json"), "utf8"));
-} catch {
-  /* keep default */
+let pipelineSource = "none found";
+for (const candidate of [
+  path.resolve(process.cwd(), `${domain}.clone-report.pipeline.manifest.json`),
+  path.join(siteDir, ".pipeline.json"), // legacy: pre-move mirrors
+]) {
+  try {
+    pipeline = JSON.parse(await fs.readFile(candidate, "utf8"));
+    pipelineSource = path.basename(candidate);
+    break;
+  } catch {
+    /* try next */
+  }
 }
 
 const checks = [
@@ -113,6 +121,21 @@ lines.push(`Source CMS: \`${pipeline.cms}\` (detected ${pipeline.detectedAt ?? "
 if (pipeline.evidence && pipeline.evidence.length) {
   lines.push("Detection evidence:", ...pipeline.evidence.map((e) => `- ${e}`), "");
 }
+lines.push("State files (repo root, git-ignored — never inside the mirror):", "");
+for (const sidecar of [
+  `${domain}.clone-report.pipeline.manifest.json`,
+  `${domain}.clone-report.mirror-info.manifest.json`,
+  `${domain}.clone-report.site-cleanup.manifest.json`,
+  `${domain}.clone-report.manifest.json`,
+]) {
+  try {
+    const st = await fs.stat(path.resolve(process.cwd(), sidecar));
+    lines.push(`- \`${sidecar}\` present (${kb(st.size)} KB)`);
+  } catch {
+    lines.push(`- \`${sidecar}\` absent`);
+  }
+}
+lines.push(`- pipeline read from \`${pipelineSource}\``, "");
 lines.push("## Inventory", "");
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 lines.push(`- Pages: ${pages.length}, files: ${files.length}, total: ${kb(bytes)} KB`);

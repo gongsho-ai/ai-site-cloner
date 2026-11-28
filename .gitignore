@@ -5,6 +5,7 @@ node_modules/
 sites/
 # generated audit trails stay local with the mirrors they describe
 *.manifest.md
+*.manifest.json
 
 # logs
 *.log

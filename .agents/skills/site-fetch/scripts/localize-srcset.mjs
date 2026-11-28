@@ -1,6 +1,7 @@
 // localize-srcset.mjs — Pass 3: download same-origin srcset/data-* variants, rewrite to local.
 // Usage: node localize-srcset.mjs [site-dir] [main-host]
-//   main-host defaults to the main_host in <site-dir>/.mirror-info.json.
+//   main-host defaults to the main_host in ./<domain>.clone-report.mirror-info.manifest.json
+//   (repo root; legacy <site-dir>/.mirror-info.json is still honored).
 // For every http(s)://<main-host> image URL in srcset, data-large-file and
 // data-orig-file attributes: download the bytes (3 tries), save under the same
 // upload dir as <base>__w{W}[h{H}].ext (bare originals keep bare names, .jpeg
@@ -20,9 +21,19 @@ const ATTRS = ["srcset", "data-large-file", "data-orig-file"];
 const root = resolve(process.argv[2] ?? "site");
 let host = process.argv[3];
 if (!host) {
-  try {
-    host = JSON.parse(readFileSync(join(root, ".mirror-info.json"), "utf8")).main_host;
-  } catch {
+  const candidates = [
+    join(process.cwd(), `${basename(root)}.clone-report.mirror-info.manifest.json`),
+    join(root, ".mirror-info.json"), // legacy: pre-move mirrors
+  ];
+  for (const c of candidates) {
+    try {
+      host = JSON.parse(readFileSync(c, "utf8")).main_host;
+      break;
+    } catch {
+      /* try next */
+    }
+  }
+  if (!host) {
     console.error("usage: node localize-srcset.mjs [site-dir] [main-host]");
     process.exit(2);
   }

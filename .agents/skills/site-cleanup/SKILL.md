@@ -33,7 +33,7 @@ admin-ajax, remote-login flows) — those references are reported, not fixed.
 ## CMS specifics
 
 The orchestrator (`site-clone`) passes the detected `cms` value (also
-recorded in `<site-dir>/.pipeline.json`) — follow only the matching
+recorded in `./<domain>.clone-report.pipeline.manifest.json`) — follow only the matching
 subsection below, fall back to Generic.
 
 - **WordPress**: Pass 4 trim and the Pass 5 `tracker` / `empty-comments`
@@ -73,8 +73,9 @@ cp -r <site-dir> /tmp/<name>-backup
 
 1. Inventory the mirror: total bytes/file count, top-level entries, and per-dir
    file types. Note page routes (real HTML/RSS) vs asset-host dirs vs metadata
-   (e.g. `osd.xml` stays at root like `robots.txt`; `.mirror-info.json`
-   provenance is dropped from the published tree).
+   (e.g. `osd.xml` stays at root like `robots.txt`; fetch-stage
+   provenance (`./<domain>.clone-report.mirror-info.manifest.json`) is
+   dropped once organize runs — nothing tooling-made stays in the tree).
 2. Preview the target scheme — **this dry run is always the first step** and
    changes nothing:
 
@@ -101,8 +102,8 @@ node <skill-dir>/scripts/organize.mjs <site-dir>
 ```
 
 The script refuses to run twice on an already-organized tree (it stops when
-`assets/.site-cleanup.json` exists) and records every move, dedupe, drop, and
-rewrite in that manifest. It moves files with rename (never copy), dedupes
+`./<domain>.clone-report.site-cleanup.manifest.json` exists at the repo root)
+and records every move, dedupe, drop, and rewrite in that manifest. It moves files with rename (never copy), dedupes
 byte-identical files to one target (sha256), and rewrites these reference
 classes in every HTML/RSS page, inline `<style>`, and moved CSS file:
 
