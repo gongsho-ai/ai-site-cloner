@@ -71,11 +71,14 @@ Start the next stage only when the previous stage reports all checks green;
 on red, refresh the manifest, then stop and report to the human instead of
 skipping ahead.
 
-1. **Fetch** (`site-fetch`): mirror the live site (or adopt the existing
-   mirror), flatten, verify links, then pass the render gate
-   (`render-compare.mjs` — headless-Chromium console/network check with
-   screenshots in `clone-report/<domain>/screenshots/`). Output: raw mirror
-   - recon notes.
+1. **Fetch** (`site-fetch`): mirror the live site, flatten, verify links,
+   then pass the render gate (`render-compare.mjs` — headless-Chromium
+   console/network check with screenshots in
+   `clone-report/<domain>/screenshots/`). Output: raw mirror + recon notes.
+   Re-runs start clean: delete `sites/<domain>/` and `clone-report/<domain>/`
+   before mirroring — never merge a fresh run into stale output. Adopting an
+   existing mirror without wiping is only for continuing a halted cascade,
+   never for a fresh clone.
 2. **Cleanup** (`site-cleanup`): organize assets, rewrite references, trim
    platform chrome. Follow that skill's `## CMS specifics` section for the
    detected CMS.
@@ -92,22 +95,26 @@ only, then re-verifies (check-links plus the serve smoke test).
 
 ## Pass 5 — Record the manifest
 
-The manifest is refreshed at the start and after each stage agent finishes
-(see Pass 1..4), so the audit trail tracks the run as it happens. After the
-cascade, do a final refresh — one file per mirror, so the work can be audited
-afterwards without re-running anything:
+The manifest log is appended at the start and after each stage agent
+finishes (see Pass 1..4), so the audit trail tracks the run as it happens —
+pass `--stage <name>` so each entry says what just finished. Stream it with
+`tail -f clone-report/<domain>/manifest.md`; every entry also prints to
+stdout, so a container run streams it via docker logs. After the cascade, do
+a final append — one log per mirror, so the work can be audited afterwards
+without re-running anything:
 
 ```sh
-node .agents/skills/site-clone/scripts/write-manifest.mjs sites/<domain>
-# writes clone-report/<domain>/manifest.md (override with --out <path>)
+node .agents/skills/site-clone/scripts/write-manifest.mjs sites/<domain> --stage seo
+# appends clone-report/<domain>/manifest.md (override with --out <path>)
 ```
 
-The script re-runs every stage's checks read-only (link check, the three
-audits) and records: CMS + detection evidence, inventory (pages, files, byte
-totals), which state sidecars exist, each check's exit code with full output,
-and the repo commit. Gaps are recorded, not hidden — a nonzero check still
-writes the manifest. The manifest is git-ignored working data: keep it next
-to the mirror it describes, don't commit it.
+Each run re-runs every stage's checks read-only (link check, the three
+audits) and appends one timestamped entry: repo commit, CMS + evidence
+count, inventory (pages, files, byte totals), which state sidecars exist,
+each check's exit code with a one-line summary (full output only on
+failure), plus the render-compare, coverage, and screenshot lines. Gaps are
+recorded, not hidden — a nonzero check still appends. The log is git-ignored
+working data: keep it next to the mirror it describes, don't commit it.
 
 ## Done means
 

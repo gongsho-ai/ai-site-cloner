@@ -86,7 +86,7 @@ What it covers: every same-origin image URL in `srcset`, `data-large-file`, and 
 ## Pass 4 — Verify
 
 1. Link resolution: `node <skill-dir>/scripts/verify-links.mjs site` — fails on any broken local link; fix or re-mirror before proceeding.
-2. Serve test: `node <skill-dir>/scripts/serve-local.mjs site`, then open `http://127.0.0.1:8000/` and click through key pages; confirm `Content-Type` headers are correct (the server sniffs magic bytes for extensionless binaries).
+2. Serve test: `node .agents/skills/site-cleanup/scripts/smoke.mjs <site-dir>` — ephemeral in-process server, GETs every file, expects all 200, closes before exit (never `pkill` by pattern). For the `Content-Type` check on extensionless binaries, a human opens `node <skill-dir>/scripts/serve-local.mjs site` at `http://127.0.0.1:8000/` and clicks through key pages.
 3. Empty-file repair: `find site -type f -size 0` — re-download every zero-byte file (fetch with retries), then re-run steps 1–2.
 4. Render gate: `node <skill-dir>/scripts/render-compare.mjs <site-dir>` — loads every real page in headless Chromium, fails on console errors or failed local requests (catches what static checkers miss, e.g. importmap JSON URLs); screenshots land in `clone-report/<domain>/screenshots/`, summary in `clone-report/<domain>/render-compare.json`. Add `--live <base-url>` for live-twin text parity. Fix or drop the offending include, then re-run.
 5. Record page/asset counts, failures, and links left live in `clone-report/<domain>/site-fetch.manifest.json` (merge into the existing keys — keep `cms` and mirror info intact).

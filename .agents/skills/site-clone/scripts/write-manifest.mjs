@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// write-manifest.mjs — record what the pipeline did to a mirror, for later audit.
-// Usage: node write-manifest.mjs <site-dir> [--out <path>]
-// Runs every stage's checks read-only, collates inventory + results into one
-// Markdown file. Default output: clone-report/<domain>/manifest.md
-// (never inside the mirror).
-// Exit 0 = manifest written (even with gaps found — they are recorded, not hidden).
+// write-manifest.mjs — append to the pipeline log for a mirror, for later audit.
+// Usage: node write-manifest.mjs <site-dir> [--out <path>] [--stage <name>]
+// Runs every stage's checks read-only and appends one timestamped Markdown
+// entry to the log (newest last; stream with `tail -f`). Default output:
+// clone-report/<domain>/manifest.md (never inside the mirror). The entry
+// also prints to stdout, so a container run streams it via docker logs.
+// Exit 0 = entry appended (even with gaps found — they are recorded, not hidden).
 import { execFile, execFileSync } from "node:child_process";
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -18,6 +19,8 @@ if (!siteDir) {
   process.exit(2);
 }
 const outIdx = process.argv.indexOf("--out");
+const stageIdx = process.argv.indexOf("--stage");
+const stage = stageIdx >= 0 && process.argv[stageIdx + 1] ? process.argv[stageIdx + 1] : "manual";
 const domain = path.basename(siteDir);
 const stateDir = path.resolve(process.cwd(), "clone-report", domain);
 const outPath =
@@ -118,14 +121,16 @@ try {
 }
 
 const kb = (n) => (n / 1024).toFixed(1);
-const lines = [];
-lines.push(`# Manifest — ${domain}`, "");
-lines.push(`Generated: ${new Date().toISOString()} (repo commit: ${git})`, "");
-lines.push(`Source CMS: \`${pipeline.cms}\` (detected ${pipeline.detectedAt ?? "n/a"})`, "");
-if (pipeline.evidence && pipeline.evidence.length) {
-  lines.push("Detection evidence:", ...pipeline.evidence.map((e) => `- ${e}`), "");
-}
-lines.push(`State files (clone-report/${domain}/, git-ignored — never inside the mirror):`, "");
+const firstLine = (s) => (s || "(no output)").split("\n")[0].slice(0, 200);
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const entry = [`## ${new Date().toISOString()} [${stage}]`];
+entry.push(`- repo: ${git}`);
+entry.push(
+  `- cms: ${pipeline.cms} (detected ${pipeline.detectedAt ?? "n/a"}), ` +
+    `evidence: ${pipeline.evidence?.length ?? 0} markers (${pipelineSource})`
+);
+entry.push(`- inventory: ${pages.length} pages, ${files.length} files, ${kb(bytes)} KB`);
+for (const [top, n] of [...byTop].sort()) entry.push(`- \`${top}/\`: ${plural(n, "file")}`);
 for (const sidecar of [
   "site-fetch.manifest.json",
   "site-cleanup.manifest.json",
@@ -134,60 +139,52 @@ for (const sidecar of [
 ]) {
   try {
     const st = await fs.stat(path.join(stateDir, sidecar));
-    lines.push(`- \`${sidecar}\` present (${kb(st.size)} KB)`);
+    entry.push(`- \`${sidecar}\` present (${kb(st.size)} KB)`);
   } catch {
-    lines.push(`- \`${sidecar}\` absent`);
+    entry.push(`- \`${sidecar}\` absent`);
   }
 }
-lines.push(`- pipeline read from \`${pipelineSource}\``, "");
-lines.push("## Inventory", "");
-const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
-lines.push(`- Pages: ${pages.length}, files: ${files.length}, total: ${kb(bytes)} KB`);
-for (const [top, n] of [...byTop].sort()) lines.push(`- \`${top}/\`: ${plural(n, "file")}`);
-lines.push("");
 for (const r of results) {
-  lines.push(`## ${r.name} (exit ${r.code})`, "", "```", r.out || "(no output)", "```", "");
+  entry.push(`- ${r.name}: exit ${r.code} — ${firstLine(r.out)}`);
+  if (r.code !== 0) entry.push("", "```", r.out || "(no output)", "```", "");
 }
 try {
   const rc = JSON.parse(await fs.readFile(path.join(stateDir, "render-compare.json"), "utf8"));
   const bad = rc.pages.filter((p) => p.problems?.length);
-  lines.push(
-    `## render-compare (${rc.pages.length} pages, ${bad.length} with problems)`,
-    "",
-    ...rc.pages.map(
-      (p) => `- ${p.problems?.length ? "WARN" : "OK"} ${p.route} (${p.localText} chars)`
-    ),
-    ""
-  );
+  entry.push(`- render-compare: ${rc.pages.length} pages, ${bad.length} with problems`);
+  for (const p of bad) entry.push(`  - WARN ${p.route}: ${p.problems.join("; ").slice(0, 200)}`);
 } catch {
-  lines.push("## render-compare", "", "not run (no render-compare.json)", "");
+  entry.push("- render-compare: not run (no render-compare.json)");
 }
 try {
   const cov = JSON.parse(await fs.readFile(path.join(stateDir, "coverage.json"), "utf8"));
   const unused = cov.files.filter((f) => f.used === 0);
-  lines.push(
-    `## coverage (${cov.pageCount} pages, ${cov.files.length} local css/js files)`,
-    "",
-    ...cov.files.map((f) => `- ${f.pct}% ${f.file} (${f.used}/${f.total}B)`),
-    unused.length
-      ? `- FULLY-UNUSED: ${unused.map((f) => f.file).join(", ")}`
-      : "- no fully-unused files",
-    ""
+  entry.push(
+    `- coverage: ${cov.pageCount} pages, ${cov.files.length} local css/js files` +
+      (unused.length ? `, FULLY-UNUSED: ${unused.map((f) => f.file).join(", ")}` : "")
   );
 } catch {
-  lines.push("## coverage", "", "not run (no coverage.json)", "");
+  entry.push("- coverage: not run (no coverage.json)");
 }
 try {
   const shots = (await fs.readdir(path.join(stateDir, "screenshots"))).filter((f) =>
     f.endsWith(".png")
   );
-  lines.push(`Screenshots: ${shots.length} PNGs in \`clone-report/${domain}/screenshots/\``, "");
+  entry.push(`- screenshots: ${shots.length} PNGs in \`clone-report/${domain}/screenshots/\``);
 } catch {
-  lines.push("Screenshots: none", "");
+  entry.push("- screenshots: none");
 }
-lines.push(
-  "_Serve smoke test (all pages + local refs 200, no 404s) is manual — see the skill verify passes._",
-  ""
+
+let preamble = "";
+try {
+  await fs.access(outPath);
+} catch {
+  preamble =
+    `# Manifest log — ${domain}\n\n` +
+    `_Append-only; newest entries last. Stream with \`tail -f\`. Every entry also prints to stdout._\n\n`;
+}
+await fs.appendFile(outPath, preamble + entry.join("\n") + "\n\n");
+for (const line of entry) console.log(line);
+console.log(
+  `appended ${outPath} (${results.filter((r) => r.code !== 0).length} check(s) non-zero)`
 );
-await fs.writeFile(outPath, lines.join("\n"));
-console.log(`wrote ${outPath} (${results.filter((r) => r.code !== 0).length} check(s) non-zero)`);

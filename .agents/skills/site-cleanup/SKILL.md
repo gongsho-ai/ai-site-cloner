@@ -137,10 +137,12 @@ as warnings — stub or drop them by hand).
    contain host names, then filter already-moved `assets/` paths):
    `grep -rhoE '(src|href)="[^"]*"' <site-dir> --include='*.html' | grep -vE 'https?://' | grep -vE '="(\.\./|\./)*assets/' | grep -E 'wp-content|s2\.wp\.com|_static|stats\.wp\.com|pixel\.wp\.com|/i/noticons'`
    must print nothing (adjust host names to your mirror).
-3. Serve smoke test:
-   `node serve.js --dir <site-dir> --port 8080` (or `npx serve <site-dir>`),
-   then open `/`, one subpage, and one feed; confirm CSS/JS/images/fonts load
-   with no 404s in the server log.
+3. Serve smoke test: `node <skill-dir>/scripts/smoke.mjs <site-dir>` — serves
+   the tree on an ephemeral port in-process, GETs every file, expects all 200.
+   The server closes before exit, so there is nothing to stop afterwards:
+   never `pkill` by pattern around this script. A human eyeball check
+   (`node serve.js --dir <site-dir>`, open `/`, one subpage, one feed) is
+   optional and separate.
 
 ## Pass 4 — Trim (optional; for owners who will regenerate feeds/comments/search later)
 

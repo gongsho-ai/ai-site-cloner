@@ -125,8 +125,7 @@ text); the leftover grep in Pass 5 catches them for hand removal.
    must print nothing.
 3. `check-links.mjs` (site-cleanup) must exit 0; recount files against the
    pre-apply count minus deletions.
-4. Serve smoke test: fetch every page plus all local refs, expect all 200,
-   no 404s.
+4. Serve smoke test: `node .agents/skills/site-cleanup/scripts/smoke.mjs <site-dir>` — fetches every file, expects all 200 (never `pkill` by pattern; the server closes in-process).
 5. Size report: byte delta per page and total, proving the clean-up worked.
 
 Done means: every page's head holds only what renders it; no comments remain
