@@ -205,8 +205,7 @@ Apply the recommendations you accept by hand (delete files, drop includes,
 strip blocks), then re-verify: re-run `audit.mjs` until it reports only
 findings you accept, re-run check-links (must exit 0), recount files, and
 re-run the serve smoke test (fetch pages plus all local refs, expect all
-200, no 404s). Finally, run the repo gate from the repo root — `pnpm lint`
-(`pnpm format` to fix, then re-run this skill's checks).
+200, no 404s).
 
 Done means: root holds only page-route dirs, `assets/`, and root metadata;
 every non-page asset is under `assets/`; counts balance; pages render clean

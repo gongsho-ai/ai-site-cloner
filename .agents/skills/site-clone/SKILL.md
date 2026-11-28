@@ -59,34 +59,43 @@ matches — re-run it if the mirror changes CMS families mid-job.
 
 Run exactly one stage at a time, in this order. Give each subagent the site
 dir, the `cms` value from `clone-report/<domain>/site-fetch.manifest.json`,
-and the previous stage's verify output. Start the next stage only when the
-previous stage reports all checks green; on red, stop and report to the human
-instead of skipping ahead. After every green stage, refresh the manifest
+and the previous stage's verify output. Refresh the manifest at the start
+(initial snapshot before Pass 1) and after each stage agent finishes,
 before starting the next one:
 
 ```sh
 node .agents/skills/site-clone/scripts/write-manifest.mjs sites/<domain>
 ```
 
+Start the next stage only when the previous stage reports all checks green;
+on red, refresh the manifest, then stop and report to the human instead of
+skipping ahead.
+
 1. **Fetch** (`site-fetch`): mirror the live site (or adopt the existing
-   mirror), flatten, verify links. Output: raw mirror + recon notes.
+   mirror), flatten, verify links, then pass the render gate
+   (`render-compare.mjs` — headless-Chromium console/network check with
+   screenshots in `clone-report/<domain>/screenshots/`). Output: raw mirror
+   - recon notes.
 2. **Cleanup** (`site-cleanup`): organize assets, rewrite references, trim
    platform chrome. Follow that skill's `## CMS specifics` section for the
    detected CMS.
 3. **Optimize** (`site-optimize`): audit dead weight and mergeable CSS, apply
-   accepted findings. Same CMS-section rule.
+   accepted findings, corroborating deletions with runtime coverage
+   (`collect-coverage.mjs`) and proving them with identical render-gate
+   screenshots. Same CMS-section rule.
 4. **SEO** (`site-seo`): fix tags, generate `robots.txt`/`sitemap.xml`/
    `llms.txt`.
 
-Every stage ends with its own verify pass plus the repo gate (`pnpm lint`
-from the repo root, `pnpm format` to fix, then re-run that stage's checks).
+Every stage ends with its own verify pass. No stage skill runs a repo gate.
+At the very end, the orchestrator agent runs lint/format scoped to the site
+only, then re-verifies (check-links plus the serve smoke test).
 
 ## Pass 5 — Record the manifest
 
-The manifest is refreshed after every green stage (see Pass 1..4), so the
-audit trail tracks the run as it happens. After the cascade, do a final
-refresh — one file per mirror, so the work can be audited afterwards without
-re-running anything:
+The manifest is refreshed at the start and after each stage agent finishes
+(see Pass 1..4), so the audit trail tracks the run as it happens. After the
+cascade, do a final refresh — one file per mirror, so the work can be audited
+afterwards without re-running anything:
 
 ```sh
 node .agents/skills/site-clone/scripts/write-manifest.mjs sites/<domain>
@@ -103,10 +112,10 @@ to the mirror it describes, don't commit it.
 ## Done means
 
 `clone-report/<domain>/site-fetch.manifest.json` names the detected CMS;
-every stage ran in order with green verifies and a manifest refresh after
-each; the mirror is clean, linked, discoverable, and lint-clean, with no
-tooling state inside it; `clone-report/<domain>/manifest.md` records the
-whole run for later audit.
+every stage ran in order with green verifies and a manifest refresh at the
+start and after each stage finished; the mirror is clean, linked,
+discoverable, and lint-clean, with no tooling state inside it;
+`clone-report/<domain>/manifest.md` records the whole run for later audit.
 
 ## Sources and credit
 

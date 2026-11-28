@@ -107,8 +107,6 @@ This writes into the site root. Rules it follows (from the verified specs):
    `xmllint --noout <site-dir>/sitemap.xml`
    (if xmllint is absent, skip strict validation and say so — this
    skill never installs software to get it).
-3. Repo gate: from the repo root run `pnpm lint` (`pnpm format` to fix),
-   then re-run step 1.
 
 ## CMS specifics
 

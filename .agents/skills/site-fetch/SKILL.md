@@ -32,12 +32,13 @@ cd <skill-dir>/scripts && pnpm install
 Mirror with HTTrack via Docker. Last match wins, so deny-all comes first. Never use `-it` (fails without a TTY); never use `--max-files` (it caps per-file bytes, not file count, and cancels assets):
 
 ```sh
+mkdir -p site-httrack # host dir must exist or docker creates it as root
 docker run --rm --entrypoint httrack \
   --user "$(id -u):$(id -g)" \
-  -v "$(pwd)":/app -w /app \
+  -v "$(pwd)/site-httrack":/output \
   ralfbs/httrack:latest \
   "<seed-url-1>" "<seed-url-2>" \
-  -O /app/site-httrack \
+  -O /output \
   "-*" \
   "+example.com/*" \
   "+*.cdn-host.com/*.jpg*" "+*.cdn-host.com/*.jpeg*" \
@@ -87,8 +88,8 @@ What it covers: every same-origin image URL in `srcset`, `data-large-file`, and 
 1. Link resolution: `node <skill-dir>/scripts/verify-links.mjs site` — fails on any broken local link; fix or re-mirror before proceeding.
 2. Serve test: `node <skill-dir>/scripts/serve-local.mjs site`, then open `http://127.0.0.1:8000/` and click through key pages; confirm `Content-Type` headers are correct (the server sniffs magic bytes for extensionless binaries).
 3. Empty-file repair: `find site -type f -size 0` — re-download every zero-byte file (fetch with retries), then re-run steps 1–2.
-4. Record page/asset counts, failures, and links left live in `clone-report/<domain>/site-fetch.manifest.json` (merge into the existing keys — keep `cms` and mirror info intact).
-5. Repo gate: from the repo root run `pnpm lint` (`pnpm format` to fix, then re-run steps 1–2.
+4. Render gate: `node <skill-dir>/scripts/render-compare.mjs <site-dir>` — loads every real page in headless Chromium, fails on console errors or failed local requests (catches what static checkers miss, e.g. importmap JSON URLs); screenshots land in `clone-report/<domain>/screenshots/`, summary in `clone-report/<domain>/render-compare.json`. Add `--live <base-url>` for live-twin text parity. Fix or drop the offending include, then re-run.
+5. Record page/asset counts, failures, and links left live in `clone-report/<domain>/site-fetch.manifest.json` (merge into the existing keys — keep `cms` and mirror info intact).
 6. Hand off: detect the CMS and record it for downstream stages —
    `node <skill-dir>/scripts/detect-cms.mjs <site-dir>` merges
    `{cms, detectedAt, detector, evidence}` into
@@ -128,3 +129,4 @@ follow only the matching section, fall back to Generic.
 - Empty downloads: HTTrack occasionally writes 0-byte image files; Pass 4 step 3 exists for exactly this.
 - Binaries named `*.html`: query-string assets land as `<name>.jpg|png/index.html`; never UTF-8 rewrite them (flatten.mjs skips NUL-containing files) and serve them by magic bytes.
 - 404 seeds: verify each seed URL first; drop dead seeds (e.g. a `/blog/...` URL that 404s live) so they don't fail the run.
+- Docker permission denied: the daemon socket is `root:docker`, so the agent user must be in the `docker` group (`getent group docker` should list you). Group changes apply at login only — a running agent session keeps its old groups; restart the session, or prefix one-shot commands with `newgrp docker`.

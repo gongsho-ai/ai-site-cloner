@@ -126,7 +126,12 @@ if (pipeline.evidence && pipeline.evidence.length) {
   lines.push("Detection evidence:", ...pipeline.evidence.map((e) => `- ${e}`), "");
 }
 lines.push(`State files (clone-report/${domain}/, git-ignored — never inside the mirror):`, "");
-for (const sidecar of ["site-fetch.manifest.json", "site-cleanup.manifest.json"]) {
+for (const sidecar of [
+  "site-fetch.manifest.json",
+  "site-cleanup.manifest.json",
+  "render-compare.json",
+  "coverage.json",
+]) {
   try {
     const st = await fs.stat(path.join(stateDir, sidecar));
     lines.push(`- \`${sidecar}\` present (${kb(st.size)} KB)`);
@@ -142,6 +147,43 @@ for (const [top, n] of [...byTop].sort()) lines.push(`- \`${top}/\`: ${plural(n,
 lines.push("");
 for (const r of results) {
   lines.push(`## ${r.name} (exit ${r.code})`, "", "```", r.out || "(no output)", "```", "");
+}
+try {
+  const rc = JSON.parse(await fs.readFile(path.join(stateDir, "render-compare.json"), "utf8"));
+  const bad = rc.pages.filter((p) => p.problems?.length);
+  lines.push(
+    `## render-compare (${rc.pages.length} pages, ${bad.length} with problems)`,
+    "",
+    ...rc.pages.map(
+      (p) => `- ${p.problems?.length ? "WARN" : "OK"} ${p.route} (${p.localText} chars)`
+    ),
+    ""
+  );
+} catch {
+  lines.push("## render-compare", "", "not run (no render-compare.json)", "");
+}
+try {
+  const cov = JSON.parse(await fs.readFile(path.join(stateDir, "coverage.json"), "utf8"));
+  const unused = cov.files.filter((f) => f.used === 0);
+  lines.push(
+    `## coverage (${cov.pageCount} pages, ${cov.files.length} local css/js files)`,
+    "",
+    ...cov.files.map((f) => `- ${f.pct}% ${f.file} (${f.used}/${f.total}B)`),
+    unused.length
+      ? `- FULLY-UNUSED: ${unused.map((f) => f.file).join(", ")}`
+      : "- no fully-unused files",
+    ""
+  );
+} catch {
+  lines.push("## coverage", "", "not run (no coverage.json)", "");
+}
+try {
+  const shots = (await fs.readdir(path.join(stateDir, "screenshots"))).filter((f) =>
+    f.endsWith(".png")
+  );
+  lines.push(`Screenshots: ${shots.length} PNGs in \`clone-report/${domain}/screenshots/\``, "");
+} catch {
+  lines.push("Screenshots: none", "");
 }
 lines.push(
   "_Serve smoke test (all pages + local refs 200, no 404s) is manual — see the skill verify passes._",

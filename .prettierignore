@@ -4,3 +4,10 @@ pnpm-lock.yaml
 sites/**/assets/
 # Third-party bundles are not ours to restyle.
 **/assets/**
+# Stage-1 (pre-organize) mirrors keep vendor bundles under dotted CDN host
+# dirs (e.g. sites/<domain>/static1.squarespace.com/); same rule there.
+sites/*/*.*/**
+# WordPress.com stage-1 mirrors keep vendor bundles under upstream
+# wp-content/ and _static/ dirs; same rule there.
+sites/*/wp-content/
+sites/*/_static/

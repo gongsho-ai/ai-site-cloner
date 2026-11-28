@@ -104,6 +104,9 @@ for (const f of textFiles(site)) {
     });
   }
   s = s.replace(/(["'(])([^"'()\s]*\?[^"'()\s]*)\1/g, (m, q, u) => {
+    // Only touch URL-like strings: bare "?" and JS ternaries (e.g. e>0?x:y)
+    // contain no /, = or & and must never lose their "?".
+    if (!/[/=&]/.test(u)) return m;
     const nu = stripTracking(u);
     if (nu !== u) tracked++;
     return q + nu + q;

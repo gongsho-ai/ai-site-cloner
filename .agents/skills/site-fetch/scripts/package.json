@@ -4,6 +4,7 @@
   "type": "module",
   "description": "Helper scripts for the site-clone skill.",
   "dependencies": {
-    "cheerio": "^1.0.0"
+    "cheerio": "^1.0.0",
+    "playwright": "^1.65.1"
   }
 }

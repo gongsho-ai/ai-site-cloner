@@ -40,6 +40,14 @@ round orphans new dead code:
 node <skill-dir>/scripts/optimize-audit.mjs <site-dir>
 ```
 
+Runtime corroboration (headless Chromium, read-only, exit 0 always):
+
+```sh
+node <skill-dir>/scripts/collect-coverage.mjs <site-dir>
+```
+
+This loads every real page with CSS/JS coverage, scrolls to trigger lazy handlers, and writes `clone-report/<domain>/coverage.json` — per-file used/total bytes across pages. A fully-unused local file corroborates an orphan/dead finding (upgrade REVIEW to delete); it never orders a delete on its own. After deleting, re-run the fetch render gate and byte-compare `clone-report/<domain>/screenshots/` against the pre-delete set — identical pixels prove the removal changed nothing.
+
 The script is read-only (exit 0 always) and prints two groups:
 
 | Class                                                         | Group  | Meaning                                                                                                                                                                                                                                             |
@@ -120,8 +128,6 @@ text); the leftover grep in Pass 5 catches them for hand removal.
 4. Serve smoke test: fetch every page plus all local refs, expect all 200,
    no 404s.
 5. Size report: byte delta per page and total, proving the clean-up worked.
-6. Repo gate: from the repo root run `pnpm lint` (`pnpm format` to fix),
-   then re-run steps 1–4.
 
 Done means: every page's head holds only what renders it; no comments remain
 outside license headers; every remaining finding is explicitly accepted;
