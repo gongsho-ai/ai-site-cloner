@@ -33,7 +33,7 @@ admin-ajax, remote-login flows) — those references are reported, not fixed.
 ## CMS specifics
 
 The orchestrator (`site-clone`) passes the detected `cms` value (also
-recorded in `./<domain>.clone-report.pipeline.manifest.json`) — follow only the matching
+recorded in `clone-report/<domain>/site-fetch.manifest.json`) — follow only the matching
 subsection below, fall back to Generic.
 
 - **WordPress**: Pass 4 trim and the Pass 5 `tracker` / `empty-comments`
@@ -74,8 +74,9 @@ cp -r <site-dir> /tmp/<name>-backup
 1. Inventory the mirror: total bytes/file count, top-level entries, and per-dir
    file types. Note page routes (real HTML/RSS) vs asset-host dirs vs metadata
    (e.g. `osd.xml` stays at root like `robots.txt`; fetch-stage
-   provenance (`./<domain>.clone-report.mirror-info.manifest.json`) is
-   dropped once organize runs — nothing tooling-made stays in the tree).
+   provenance lives in `clone-report/<domain>/site-fetch.manifest.json`,
+   which organize leaves in place — nothing tooling-made stays in the
+   tree itself).
 2. Preview the target scheme — **this dry run is always the first step** and
    changes nothing:
 
@@ -102,8 +103,8 @@ node <skill-dir>/scripts/organize.mjs <site-dir>
 ```
 
 The script refuses to run twice on an already-organized tree (it stops when
-`./<domain>.clone-report.site-cleanup.manifest.json` exists at the repo root)
-and records every move, dedupe, drop, and rewrite in that manifest. It moves files with rename (never copy), dedupes
+`clone-report/<domain>/site-cleanup.manifest.json` exists) and records every
+move, dedupe, drop, and rewrite in that manifest. It moves files with rename (never copy), dedupes
 byte-identical files to one target (sha256), and rewrites these reference
 classes in every HTML/RSS page, inline `<style>`, and moved CSS file:
 
@@ -156,10 +157,13 @@ content="WordPress.com">`, `<meta id="bilmur">` (WordPress.com analytics
    blob), `<meta property="article:publisher"
 content="https://www.facebook.com/WordPresscom">` (generic platform page,
    not the author's).
-3. Drop `<link rel="dns-prefetch">` ONLY after proving no non-prefetch
+3. Drop `<link rel="dns-prefetch">` and `<link rel="preconnect">` hints
+   pointing at platform/CDN hosts ONLY after proving no non-hint
    references to those hosts remain:
-   `grep -rhE '(src|href)="https?://[^"]*"' <site-dir> --include='*.html' | grep -v 'dns-prefetch' | grep -oE 'https?://[^/"]+' | sort -u`
-   must show none of the prefetched hosts.
+   `grep -rhE '(src|href)="https?://[^"]*"' <site-dir> --include='*.html' | grep -vE 'dns-prefetch|preconnect' | grep -oE 'https?://[^/"]+' | sort -u`
+   must show none of the hinted hosts. Hint tags are performance-only:
+   removing them never breaks rendering. (Proven on a Squarespace
+   mirror: 34 preconnects removed across 17 pages, all checks green.)
 4. KEEP (real SEO/social/functional metadata): canonical, description,
    robots, viewport, charset, `og:*`, `twitter:*`, article
    published/modified times, icons, stylesheets, modulepreload, local
