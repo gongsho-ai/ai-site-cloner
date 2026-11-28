@@ -54,6 +54,28 @@ pnpm serve -- --dir sites/bluestranger.com
 
 Options: `--port 8080`, `--host 0.0.0.0`, `--dir sites/<domain>`, `--open`.
 
+## Development
+
+**Setup.** Node 20.19+ and pnpm. Then:
+
+```sh
+pnpm install                          # root dev tooling (eslint, prettier)
+(cd .agents/skills/<skill>/scripts && pnpm install)   # per-skill deps
+git config core.hooksPath .githooks   # pre-commit runs `pnpm lint`
+```
+
+**Adding a mirror.** Run the pipeline (`site-clone` skill) against the new
+domain. Output lands in git-ignored `sites/<domain>/`; finish with
+`write-manifest.mjs` so `<domain>.manifest.md` records the run.
+
+**Adding CMS support.** Add detection markers to
+`site-fetch/scripts/detect-cms.mjs`, then add a matching subsection to each
+skill's `## CMS specifics` (fetch, cleanup, optimize; seo stays generic
+unless a real per-CMS quirk appears).
+
+**Checks.** Every skill verify pass, then `pnpm lint` (`pnpm format` to fix).
+Commits use Conventional Commits; the hook enforces the gate.
+
 ## Notes
 
 - Each mirror is a point-in-time snapshot; likes keep pointing at the

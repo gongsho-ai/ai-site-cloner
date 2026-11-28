@@ -1,0 +1,8 @@
+# Ignore file for the end-of-pipeline mirror format pass.
+# Used as: prettier --write --ignore-path .prettierignore.sites "sites/<domain>/**/*.html"
+# (--ignore-path replaces the default [.gitignore, .prettierignore], which is
+# what lets prettier see past the git-ignored sites/ tree.)
+# Still excluded: vendored third-party bundles (not ours to restyle).
+**/assets/**
+**/node_modules/
+pnpm-lock.yaml

@@ -55,6 +55,45 @@ never hoist, share, or symlink dependencies between skills.
 - **Audit-first, SAFE vs REVIEW.** Destructive skill passes report first
   (mechanical vs needs-judgment), apply by hand, re-verify.
 - **Commits** use Conventional Commits (`feat/`, `fix/`, `chore/` …).
-- **Sandbox note:** the agent sandbox has no pnpm — validate with plain
-  `node` there (`node --check`, run the audit scripts directly); the
-  `pnpm` steps run on the human's machine.
+- **Manifests stay local.** `sites/` and `*.manifest.md` are git-ignored
+  working data; the committed source is tooling, skills, and config.
+
+## Repo map
+
+```text
+.
+├── AGENTS.md / README.md / LICENSE        docs & license
+├── package.json, pnpm-lock.yaml            root dev tooling (eslint, prettier)
+├── eslint.config.mjs, .prettierrc, .prettierignore, .editorconfig, .nvmrc
+├── serve.js                                static file server (stdlib only)
+├── flatten-httrack.js                      multi-host mirror flattener (stdlib only; --main-host)
+├── .githooks/pre-commit                    commit gate (runs pnpm lint)
+├── .agents/skills/
+│   ├── site-clone/          orchestrator: SKILL.md + detect-cms.mjs + write-manifest.mjs (stdlib only, no install)
+│   ├── site-fetch/          mirror + flatten (cheerio)
+│   ├── site-cleanup/        organize + check-links + audit (cheerio)
+│   ├── site-optimize/       optimize-audit + strip-comments (cheerio, terser, clean-css)
+│   └── site-seo/            seo-audit + gen-discover (cheerio; gen-discover is stdlib-only)
+├── sites/<domain>/          git-ignored mirrors + .pipeline.json (cms + evidence)
+└── <domain>.manifest.md     git-ignored audit trails (inventory + every check's output)
+```
+
+## Script reference
+
+| Script                                                            | Purpose                                                            | In → Out                                         |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------ |
+| `site-fetch/scripts/detect-cms.mjs <site-dir>`                    | Fingerprint the CMS from page markup                               | mirror → `cms=<…>`, writes `.pipeline.json`      |
+| `site-clone/scripts/write-manifest.mjs <site-dir>`                | Re-run all checks, write the audit trail                           | mirror → `<domain>.manifest.md`                  |
+| `site-fetch/scripts/flatten.mjs <src> <dst> <main-host>`          | Flatten a raw HTTrack mirror                                       | mirror dir → servable tree + `.mirror-info.json` |
+| `site-fetch/scripts/verify-links.mjs <site-dir>`                  | Link gate (fetch stage)                                            | exit 0 = all local links resolve                 |
+| `site-fetch/scripts/serve-local.mjs <site-dir>`                   | Verify-time server (sniffs magic bytes for extensionless binaries) | serves on :8000                                  |
+| `site-fetch/scripts/localize-srcset.mjs`                          | Download `srcset`/responsive variants into the tree                | remote URLs → local files                        |
+| `site-cleanup/scripts/organize.mjs <site-dir> [--dry-run]`        | Move assets under `assets/`, rewrite refs                          | mirror → organized mirror + manifest             |
+| `site-cleanup/scripts/check-links.mjs <site-dir>`                 | Link gate, exit 0 = all local refs resolve                         | —                                                |
+| `site-cleanup/scripts/audit.mjs <site-dir>`                       | Recommend further removals (orphans, samples, trackers)            | SAFE vs REVIEW report                            |
+| `site-optimize/scripts/optimize-audit.mjs <site-dir>`             | Recommend dead-weight + mergeable-CSS removal                      | SAFE vs REVIEW report                            |
+| `site-optimize/scripts/strip-comments.mjs <site-dir> [--dry-run]` | Strip all comments (HTML/CSS/JS, keeps `/*!`)                      | mirror → comment-free mirror                     |
+| `site-seo/scripts/seo-audit.mjs <site-dir> [--json]`              | SEO gaps (titles, descriptions, OG/Twitter, canonicals)            | exit 0 = clean                                   |
+| `site-seo/scripts/gen-discover.mjs <site-dir> <base-url>`         | Write `robots.txt` + `sitemap.xml` + `llms.txt`                    | —                                                |
+| `serve.js [--dir …]`                                              | General local static server                                        | serves any dir                                   |
+| `flatten-httrack.js --main-host …`                                | Root-level HTTrack flattener (stdlib)                              | mirror dir → `sites/<domain>`                    |

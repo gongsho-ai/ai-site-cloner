@@ -51,6 +51,7 @@ The script is read-only (exit 0 always) and prints two groups:
 | `dead-runtime`, `remote-login`                                | REVIEW | Script whose required markup is absent, or backend flow inert without a live CMS — drop the include/block together with its settings                                                                                                                |
 | `mergeable-css`                                               | REVIEW | Runs of adjacent inline `<style>` with none of the blockers (no `media`, id-only attrs, no `@import`/`@charset`, ids unreferenced) — concatenate CSS in document order into one `<style id="merged-inline-css">`, drop ids and `sourceURL` comments |
 | `dynamic-injector`                                            | REVIEW | Inline script that injects `link`/`script`/`img` at runtime with site-relative target(s) absent from the mirror (invisible to static checkers) — remove the block if the feature it serves is gone                                                  |
+| `orphan-settings`                                             | REVIEW | Inline `*-js-before` / `*-js-extra` / `*-js-after` config block whose main script (same id minus suffix, or matching `src`) is absent — remove the block with its `sourceURL` companion line (leaving settings without their loader throws)         |
 | `actionbar` / body chrome                                     | REVIEW | Visible chrome (action bars, reader/login links) — removing changes what visitors see; decide explicitly, never auto-strip                                                                                                                          |
 
 Squarespace patterns (`yui`/`sqs` bundles, `templateVersion` markers) follow
@@ -84,13 +85,29 @@ node <skill-dir>/scripts/strip-comments.mjs <site-dir> --dry-run
 node <skill-dir>/scripts/strip-comments.mjs <site-dir>
 ```
 
+## Pass 4 — Format the mirror (toward the end, run by hand)
+
+The repo lint gate skips `sites/` (git-ignored working data), so mirror
+formatting is a deliberate final step, not a pre-commit check. Run it after
+all stripping is done:
+
+```sh
+prettier --write --ignore-path .prettierignore.sites "sites/<domain>/**/*.html"
+```
+
+`.prettierignore.sites` (repo root) replaces the default ignore files for this
+run — that's what lets prettier see past the `sites/` gitignore entry while
+still skipping vendor bundles under `assets/` and any `node_modules`. Review
+the diff, then re-verify (Pass 5) — formatting must not change rendering, only
+whitespace.
+
 Back up first (`cp -r <site-dir> /tmp/<name>-backup`); moves are in-place.
 Exit 0 means every file processed, exit 1 lists files that failed to parse
 (those are left untouched — report them, don't hand-edit around them).
 Comments inside `<noscript>` blocks survive (parsers treat that content as
-text); the leftover grep in Pass 4 catches them for hand removal.
+text); the leftover grep in Pass 5 catches them for hand removal.
 
-## Pass 4 — Verify
+## Pass 5 — Verify
 
 1. Re-run `optimize-audit.mjs` until it reports only findings you accept.
 2. Confirm no comments remain:

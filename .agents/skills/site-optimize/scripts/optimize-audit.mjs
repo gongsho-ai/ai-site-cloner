@@ -414,6 +414,34 @@ RULES.push({
   },
 });
 
+// Orphaned settings: an inline *-js-before / *-js-extra / *-js-after config
+// block whose main script (same id minus the suffix, or a matching src) is
+// absent from the page. Removing settings without the loader throws (and an
+// orphaned block is dead weight), so this is REVIEW, never auto-strip.
+RULES.push({
+  cls: "orphan-settings",
+  cms: "generic",
+  check(ctx) {
+    const { $ } = ctx;
+    const out = [];
+    $("script[id]").each((_, el) => {
+      const id = $(el).attr("id") || "";
+      const m = id.match(/^(.*)-js-(before|extra|after)$/);
+      if (!m) return;
+      const base = m[1];
+      if ($(`script#${base}-js`).length || $(`script[src*="${base}"]`).length) return;
+      out.push({
+        sig: `orphaned settings block (#${id})`,
+        group: "REVIEW",
+        reason: `settings block with no matching main script (#${base}-js or src containing "${base}") on the page`,
+        action: "remove the block together with its sourceURL companion line",
+        bytes: outerLen($, el),
+      });
+    });
+    return out;
+  },
+});
+
 // Squarespace entries: provisional — REVIEW-only until verified against a real
 // Squarespace export. They fire only on evidence (bundle/marker present with
 // no matching markup hooks), never on names alone.
