@@ -6,6 +6,7 @@ sites/
 # generated audit trails stay local with the mirrors they describe
 *.manifest.md
 *.manifest.json
+clone-report/
 
 # logs
 *.log

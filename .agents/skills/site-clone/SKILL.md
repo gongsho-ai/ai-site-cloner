@@ -19,15 +19,15 @@ existing mirror. For a single stage, call that stage's skill directly.
 
 This skill has no scripts of its own — it orchestrates the stage skills
 below, each of which documents its own setup. The shared artifacts are the
-per-mirror state files at the repo root, next to the manifest —
-`./<domain>.clone-report.pipeline.manifest.json` (written by detection during
-the fetch stage), plus the fetch report, mirror-info, and cleanup log in the
-same `<domain>.clone-report.*.manifest.json` family. No tooling state ever
+per-mirror report files under `clone-report/<domain>/` — `manifest.md` (the
+audit trail) plus one state file per skill (`site-fetch.manifest.json`,
+`site-cleanup.manifest.json`, …). Each file is named for its skill; the
+domain lives in the directory, never in a filename. No tooling state ever
 lives inside the mirror.
 
 ## Pass 0 — Confirm the CMS
 
-Read `cms` from `./<domain>.clone-report.pipeline.manifest.json` (written by
+Read `cms` from `clone-report/<domain>/site-fetch.manifest.json` (written by
 `site-fetch` at handoff). Only when starting mid-pipeline on a mirror that
 lacks it, run detection yourself — the script lives with the first stage:
 
@@ -36,7 +36,7 @@ node .agents/skills/site-fetch/scripts/detect-cms.mjs sites/<domain>
 ```
 
 This prints `cms=<wordpress|squarespace|ghost|generic>` with the evidence and
-writes `./<domain>.clone-report.pipeline.manifest.json`:
+merges into `clone-report/<domain>/site-fetch.manifest.json`:
 
 ```json
 {
@@ -58,7 +58,7 @@ matches — re-run it if the mirror changes CMS families mid-job.
 ## Pass 1..4 — Cascade (one subagent per stage, in order)
 
 Run exactly one stage at a time, in this order. Give each subagent the site
-dir, the `cms` value from `./<domain>.clone-report.pipeline.manifest.json`,
+dir, the `cms` value from `clone-report/<domain>/site-fetch.manifest.json`,
 and the previous stage's verify output. Start the next stage only when the
 previous stage reports all checks green; on red, stop and report to the human
 instead of skipping ahead. After every green stage, refresh the manifest
@@ -90,7 +90,7 @@ re-running anything:
 
 ```sh
 node .agents/skills/site-clone/scripts/write-manifest.mjs sites/<domain>
-# writes ./<domain>.manifest.md (override with --out <path>)
+# writes clone-report/<domain>/manifest.md (override with --out <path>)
 ```
 
 The script re-runs every stage's checks read-only (link check, the three
@@ -102,11 +102,11 @@ to the mirror it describes, don't commit it.
 
 ## Done means
 
-`./<domain>.clone-report.pipeline.manifest.json` names the detected CMS;
+`clone-report/<domain>/site-fetch.manifest.json` names the detected CMS;
 every stage ran in order with green verifies and a manifest refresh after
 each; the mirror is clean, linked, discoverable, and lint-clean, with no
-tooling state inside it; `<domain>.manifest.md` records the whole run for
-later audit.
+tooling state inside it; `clone-report/<domain>/manifest.md` records the
+whole run for later audit.
 
 ## Sources and credit
 

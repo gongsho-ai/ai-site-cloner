@@ -20,9 +20,13 @@ if (!siteDir) {
 }
 
 const domain = path.basename(siteDir);
-const MANIFEST = path.resolve(process.cwd(), `${domain}.clone-report.site-cleanup.manifest.json`);
-const MIRROR_INFO = path.resolve(process.cwd(), `${domain}.clone-report.mirror-info.manifest.json`);
-for (const seen of [MANIFEST, path.join(siteDir, "assets/.site-cleanup.json")]) {
+const STATE_DIR = path.resolve(process.cwd(), "clone-report", domain);
+const MANIFEST = path.join(STATE_DIR, "site-cleanup.manifest.json");
+for (const seen of [
+  MANIFEST,
+  path.resolve(process.cwd(), `${domain}.clone-report.site-cleanup.manifest.json`), // legacy
+  path.join(siteDir, "assets/.site-cleanup.json"), // legacy: pre-move mirrors
+]) {
   try {
     await fs.access(seen);
     console.error(`refusing: already organized (${seen} exists)`);
@@ -244,9 +248,13 @@ async function rewriteHtml(rel, getText, setText) {
   $("[href]").each((_, el) => fix(el, "href", (v) => mapUrl(v, dir)));
   $("[src]").each((_, el) => fix(el, "src", (v) => mapUrl(v, dir)));
   $("[srcset]").each((_, el) => fix(el, "srcset", (v) => rewriteSrcset(v, dir)));
+  // Social/sharing image metas (og:image, twitter:image, itemprop image/thumbnailUrl…).
+  // itemprop matters: WordPress/Squarespace emit image metas without property/name.
   $("meta[content]").each((_, el) =>
     fix(el, "content", (v) =>
-      /og:|twitter:|oembed|image/i.test($(el).attr("property") || $(el).attr("name") || "")
+      /og:|twitter:|oembed|image|thumbnail/i.test(
+        $(el).attr("property") || $(el).attr("name") || $(el).attr("itemprop") || ""
+      )
         ? mapUrl(v, dir)
         : v
     )
@@ -393,18 +401,9 @@ for (const d of [...empties].sort((a, b) => b.length - a.length)) {
     /* non-empty: keep */
   }
 }
+await fs.mkdir(STATE_DIR, { recursive: true });
 await fs.writeFile(MANIFEST, JSON.stringify({ version: 1, moves, dropped, rewrites }, null, 2));
-// The fetch-stage mirror-info has served its purpose (localize-srcset already
-// ran); drop the root copy so no tooling state lingers anywhere.
-try {
-  await fs.unlink(MIRROR_INFO);
-  dropped.push({
-    rel: `${domain}.clone-report.mirror-info.manifest.json (repo root)`,
-    action: "drop",
-  });
-} catch {
-  /* already gone */
-}
+// The fetch state file stays: write-manifest reads cms/evidence from it downstream.
 console.log(
   `organized: ${moves.filter((m) => !m.deduped).length} moved, ${moves.filter((m) => m.deduped).length} deduped, ${dropped.length} dropped, ${rewrites.length} files rewritten`
 );

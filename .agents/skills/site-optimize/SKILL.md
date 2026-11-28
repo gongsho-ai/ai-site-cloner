@@ -130,7 +130,7 @@ counts balance; pages render clean.
 ## CMS specifics
 
 The orchestrator (`site-clone`) passes the detected `cms` value (also
-recorded in `./<domain>.clone-report.pipeline.manifest.json`) — follow only the matching
+recorded in `clone-report/<domain>/site-fetch.manifest.json`) — follow only the matching
 subsection below. The audit's per-rule `cms` tags mirror this split.
 
 - **WordPress**: `dead-emoji-loader`, `dead-rtl-loader`,

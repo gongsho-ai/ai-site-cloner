@@ -70,7 +70,7 @@ HTTrack stores each host in its own directory. Flatten into a single servable tr
 node <skill-dir>/scripts/flatten.mjs site-httrack site <main-host>
 ```
 
-What it does: moves the main-host contents plus each asset-host directory up one level into the destination; drops one `../` level from cross-host references; strips tracking query params; rewrites complete-value `href="/"` and `"/#frag"` to the local root; skips binary files (NUL byte in the first 8KB) so binaries HTTrack stored as `*/index.html` are never corrupted; writes `./<domain>.clone-report.mirror-info.manifest.json` at the repo root (never inside the mirror); refuses to run when source and destination are the same. Top-level HTTrack files (`hts-cache`, `index.html`, `cookies.txt`) are left in the mirror dir — delete it (`rm -rf site-httrack`) after verifying, plus `site-prev` once the new tree checks out.
+What it does: moves the main-host contents plus each asset-host directory up one level into the destination; drops one `../` level from cross-host references; strips tracking query params; rewrites complete-value `href="/"` and `"/#frag"` to the local root; skips binary files (NUL byte in the first 8KB) so binaries HTTrack stored as `*/index.html` are never corrupted; merges `{main_host, asset_hosts}` into `clone-report/<domain>/site-fetch.manifest.json` (never inside the mirror); refuses to run when source and destination are the same. Top-level HTTrack files (`hts-cache`, `index.html`, `cookies.txt`) are left in the mirror dir — delete it (`rm -rf site-httrack`) after verifying, plus `site-prev` once the new tree checks out.
 
 Then handle dangling same-origin links (pages HTTrack never mirrors, e.g. `/search`, redirect-to-file URLs): download genuinely downloadable targets into the tree and rewrite the link, otherwise absolutize the link back to `https://` so it stays live.
 
@@ -87,12 +87,12 @@ What it covers: every same-origin image URL in `srcset`, `data-large-file`, and 
 1. Link resolution: `node <skill-dir>/scripts/verify-links.mjs site` — fails on any broken local link; fix or re-mirror before proceeding.
 2. Serve test: `node <skill-dir>/scripts/serve-local.mjs site`, then open `http://127.0.0.1:8000/` and click through key pages; confirm `Content-Type` headers are correct (the server sniffs magic bytes for extensionless binaries).
 3. Empty-file repair: `find site -type f -size 0` — re-download every zero-byte file (fetch with retries), then re-run steps 1–2.
-4. Write `./<domain>.clone-report.manifest.json` at the repo root (never inside the mirror) with page/asset counts, failures, and links left live.
+4. Record page/asset counts, failures, and links left live in `clone-report/<domain>/site-fetch.manifest.json` (merge into the existing keys — keep `cms` and mirror info intact).
 5. Repo gate: from the repo root run `pnpm lint` (`pnpm format` to fix, then re-run steps 1–2.
 6. Hand off: detect the CMS and record it for downstream stages —
-   `node <skill-dir>/scripts/detect-cms.mjs <site-dir>` writes
-   `./<domain>.clone-report.pipeline.manifest.json` at the repo root
-   (`{cms, detectedAt, detector, evidence}`).
+   `node <skill-dir>/scripts/detect-cms.mjs <site-dir>` merges
+   `{cms, detectedAt, detector, evidence}` into
+   `clone-report/<domain>/site-fetch.manifest.json`.
    The orchestrator and later stages read `cms` from there. No tooling
    state ever lives inside the mirror — the servable tree stays clean.
 

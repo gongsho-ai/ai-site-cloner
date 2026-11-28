@@ -2,7 +2,8 @@
 // write-manifest.mjs — record what the pipeline did to a mirror, for later audit.
 // Usage: node write-manifest.mjs <site-dir> [--out <path>]
 // Runs every stage's checks read-only, collates inventory + results into one
-// Markdown file. Default output: ./<domain>.manifest.md at the repo root.
+// Markdown file. Default output: clone-report/<domain>/manifest.md
+// (never inside the mirror).
 // Exit 0 = manifest written (even with gaps found — they are recorded, not hidden).
 import { execFile, execFileSync } from "node:child_process";
 import { promises as fs } from "node:fs";
@@ -18,10 +19,12 @@ if (!siteDir) {
 }
 const outIdx = process.argv.indexOf("--out");
 const domain = path.basename(siteDir);
+const stateDir = path.resolve(process.cwd(), "clone-report", domain);
 const outPath =
   outIdx >= 0 && process.argv[outIdx + 1]
     ? path.resolve(process.argv[outIdx + 1])
-    : path.resolve(process.cwd(), `${domain}.manifest.md`);
+    : path.join(stateDir, "manifest.md");
+await fs.mkdir(path.dirname(outPath), { recursive: true });
 
 function run(nodeScript, args) {
   return new Promise((resolve) => {
@@ -63,7 +66,8 @@ for (const f of files) {
 let pipeline = { cms: "unknown (detection not run)", detectedAt: null, evidence: [] };
 let pipelineSource = "none found";
 for (const candidate of [
-  path.resolve(process.cwd(), `${domain}.clone-report.pipeline.manifest.json`),
+  path.join(stateDir, "site-fetch.manifest.json"),
+  path.resolve(process.cwd(), `${domain}.clone-report.pipeline.manifest.json`), // legacy
   path.join(siteDir, ".pipeline.json"), // legacy: pre-move mirrors
 ]) {
   try {
@@ -121,15 +125,10 @@ lines.push(`Source CMS: \`${pipeline.cms}\` (detected ${pipeline.detectedAt ?? "
 if (pipeline.evidence && pipeline.evidence.length) {
   lines.push("Detection evidence:", ...pipeline.evidence.map((e) => `- ${e}`), "");
 }
-lines.push("State files (repo root, git-ignored — never inside the mirror):", "");
-for (const sidecar of [
-  `${domain}.clone-report.pipeline.manifest.json`,
-  `${domain}.clone-report.mirror-info.manifest.json`,
-  `${domain}.clone-report.site-cleanup.manifest.json`,
-  `${domain}.clone-report.manifest.json`,
-]) {
+lines.push(`State files (clone-report/${domain}/, git-ignored — never inside the mirror):`, "");
+for (const sidecar of ["site-fetch.manifest.json", "site-cleanup.manifest.json"]) {
   try {
-    const st = await fs.stat(path.resolve(process.cwd(), sidecar));
+    const st = await fs.stat(path.join(stateDir, sidecar));
     lines.push(`- \`${sidecar}\` present (${kb(st.size)} KB)`);
   } catch {
     lines.push(`- \`${sidecar}\` absent`);

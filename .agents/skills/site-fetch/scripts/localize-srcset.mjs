@@ -1,13 +1,15 @@
-// localize-srcset.mjs — Pass 3: download same-origin srcset/data-* variants, rewrite to local.
+// localize-srcset.mjs — Pass 3: download image variants + discovered images, rewrite to local.
 // Usage: node localize-srcset.mjs [site-dir] [main-host]
-//   main-host defaults to the main_host in ./<domain>.clone-report.mirror-info.manifest.json
-//   (repo root; legacy <site-dir>/.mirror-info.json is still honored).
-// For every http(s)://<main-host> image URL in srcset, data-large-file and
-// data-orig-file attributes: download the bytes (3 tries), save under the same
+//   main-host defaults to the main_host in clone-report/<domain>/site-fetch.manifest.json
+//   (older layouts — repo-root or in-mirror mirror-info — are still honored).
+// For every http(s) image URL on the main host or a known asset host found in
+// srcset, data-large-file and data-orig-file attributes — plus social/sharing
+// image URLs in meta (og:image, twitter:image, itemprop image/thumbnail) and
+// link[rel=image_src]: download the bytes (3 tries), save under the same
 // upload dir as <base>__w{W}[h{H}].ext (bare originals keep bare names, .jpeg
 // normalized to .jpg, collisions get a short URL hash), dedupe identical bytes,
-// and rewrite the reference to the page-relative local path. Foreign-host URLs
-// (CDN, gravatar), non-images, and failed downloads stay live. Idempotent:
+// and rewrite the reference to the page-relative local path. Off-host URLs,
+// non-images, and failed downloads stay live. Idempotent:
 // re-runs change nothing. Results are checked by verify-links.mjs.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -20,25 +22,27 @@ const ATTRS = ["srcset", "data-large-file", "data-orig-file"];
 
 const root = resolve(process.argv[2] ?? "site");
 let host = process.argv[3];
-if (!host) {
-  const candidates = [
-    join(process.cwd(), `${basename(root)}.clone-report.mirror-info.manifest.json`),
-    join(root, ".mirror-info.json"), // legacy: pre-move mirrors
-  ];
-  for (const c of candidates) {
-    try {
-      host = JSON.parse(readFileSync(c, "utf8")).main_host;
-      break;
-    } catch {
-      /* try next */
-    }
-  }
-  if (!host) {
-    console.error("usage: node localize-srcset.mjs [site-dir] [main-host]");
-    process.exit(2);
+let assetHosts = [];
+for (const c of [
+  join(process.cwd(), "clone-report", basename(root), "site-fetch.manifest.json"),
+  join(process.cwd(), `${basename(root)}.clone-report.mirror-info.manifest.json`), // legacy
+  join(root, ".mirror-info.json"), // legacy: pre-move mirrors
+]) {
+  try {
+    const manifest = JSON.parse(readFileSync(c, "utf8"));
+    if (!host && manifest.main_host) host = manifest.main_host;
+    if (Array.isArray(manifest.asset_hosts)) assetHosts = manifest.asset_hosts;
+    break;
+  } catch {
+    /* try next */
   }
 }
+if (!host) {
+  console.error("usage: node localize-srcset.mjs [site-dir] [main-host]");
+  process.exit(2);
+}
 host = host.toLowerCase();
+const allowedHosts = new Set([host, ...assetHosts.map((h) => String(h).toLowerCase())]);
 
 const cache = new Map(); // url -> site-rooted posix rel path, or null (skip/failed)
 
@@ -73,7 +77,10 @@ async function targetFor(url) {
     cache.set(url, null);
     return null;
   }
-  if ((u.protocol !== "http:" && u.protocol !== "https:") || u.hostname.toLowerCase() !== host) {
+  if (
+    (u.protocol !== "http:" && u.protocol !== "https:") ||
+    !allowedHosts.has(u.hostname.toLowerCase())
+  ) {
     cache.set(url, null);
     return null;
   }
@@ -150,6 +157,35 @@ for (const file of htmlFiles(root)) {
       }
       if (out !== val) $(el).attr(attr, out);
     }
+  }
+  // Social/sharing image URLs: meta (og:image, twitter:image, itemprop
+  // image/thumbnail) and link[rel=image_src]. Same gate as organize.mjs.
+  const rewriteUrlsIn = async (el, attr) => {
+    const val = el.attribs?.[attr];
+    if (val == null) return;
+    let out = val;
+    for (const m of val.matchAll(URL_RE)) {
+      const target = await targetFor(unescapeAttr(m[0]));
+      if (!target) continue;
+      out = out.replace(m[0], relative(pageDir, join(root, target)).split(sep).join("/"));
+      n++;
+      totalRefs++;
+    }
+    if (out !== val) $(el).attr(attr, out);
+  };
+  for (const el of $("meta[content]").toArray()) {
+    const name = el.attribs?.property ?? el.attribs?.name ?? el.attribs?.itemprop ?? "";
+    if (!/og:|twitter:|oembed|image|thumbnail/i.test(name)) continue;
+    await rewriteUrlsIn(el, "content");
+  }
+  for (const el of $("link[rel]").toArray()) {
+    if (
+      !String(el.attribs?.rel ?? "")
+        .split(/\s+/)
+        .includes("image_src")
+    )
+      continue;
+    await rewriteUrlsIn(el, "href");
   }
   if (n > 0) {
     writeFileSync(file, $.html());

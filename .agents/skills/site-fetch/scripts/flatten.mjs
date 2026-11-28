@@ -1,8 +1,9 @@
 // flatten.mjs — Pass 3: collapse an HTTrack multi-host mirror into one servable tree.
 // Usage: node flatten.mjs <mirror-dir> <site-dir> <main-host>   (run from the repo root)
 // Moves main-host contents + asset-host dirs up one level, drops one ../ from
-// cross-host refs, strips tracking params, fixes root hrefs, writes
-// ./<domain>.clone-report.mirror-info.manifest.json (repo root — never inside the mirror).
+// cross-host refs, strips tracking params, fixes root hrefs, merges
+// {main_host, asset_hosts} into clone-report/<domain>/site-fetch.manifest.json
+// (never inside the mirror).
 // Re-clone safe: an existing destination is first moved aside to <site>-prev.
 import {
   existsSync,
@@ -121,10 +122,18 @@ for (const f of textFiles(site)) {
   }
 }
 
-const statePath = join(process.cwd(), `${basename(site)}.clone-report.mirror-info.manifest.json`);
+const stateDir = join(process.cwd(), "clone-report", basename(site));
+mkdirSync(stateDir, { recursive: true });
+const statePath = join(stateDir, "site-fetch.manifest.json");
+let state = {};
+try {
+  state = JSON.parse(readFileSync(statePath, "utf8"));
+} catch {
+  /* first writer wins */
+}
 writeFileSync(
   statePath,
-  JSON.stringify({ main_host: mainHost, asset_hosts: assetHosts }, null, 2) + "\n"
+  JSON.stringify({ ...state, main_host: mainHost, asset_hosts: assetHosts }, null, 2) + "\n"
 );
 console.log(`wrote ${statePath}`);
 console.log(
