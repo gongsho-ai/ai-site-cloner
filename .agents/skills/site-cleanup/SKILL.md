@@ -30,6 +30,26 @@ lives under `assets/` in type-based subfolders (`css/` `js/` `fonts/` `img/`
 Out of scope: mirrors that need server-side behavior (comment endpoints,
 admin-ajax, remote-login flows) — those references are reported, not fixed.
 
+## CMS specifics
+
+The orchestrator (`site-clone`) passes the detected `cms` value (also
+recorded in `<site-dir>/.pipeline.json`) — follow only the matching
+subsection below, fall back to Generic.
+
+- **WordPress**: Pass 4 trim and the Pass 5 `tracker` / `empty-comments`
+  classes are written for it (feeds, `comments/`, `osd.xml`, opensearch,
+  EditURI, shortlink, oEmbed, generator, bilmur, platform `article:publisher`;
+  comment forms posting to `wp-comments-post.php`).
+- **Squarespace**: skip the Pass 4 feed/comment/osd deletions (no
+  equivalent); strip Squarespace platform chrome instead
+  (`templateVersion` / `SQUARESPACE_CONTEXT` blocks only when the audit
+  flags them dead) and keep `/search` links live.
+- **Ghost**: keep `/feed/` (real content syndication, not platform chrome)
+  unless the owner says otherwise; exclude `/ghost/` admin paths at fetch
+  time; otherwise audit-driven.
+- **Generic**: skip Pass 4 deletions entirely; rely on the Pass 5 audit's
+  SAFE/REVIEW findings.
+
 ## Setup
 
 The helpers live in the skill dir at `<skill-dir>/scripts/`, with

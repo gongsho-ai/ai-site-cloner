@@ -1,106 +1,103 @@
 ---
 name: site-clone
-description: Clone any site into clean verified static HTML via multiple passes.
+description: End-to-end pipeline — detect a mirror's CMS, then cascade fetch, cleanup, optimize, and SEO stages as ordered subagents sharing one pipeline state file.
 ---
 
 # Site Clone
 
-Clone a website into clean, verified static HTML using four passes: recon, mirror, flatten/clean, verify.
+Take a site from live URL (or raw mirror) to clean, hosted-ready static HTML
+by running the stage skills in order as subagents: `site-fetch` →
+`site-cleanup` → `site-optimize` → `site-seo`. The orchestrator itself does
+no page edits — it detects, delegates, and gates.
 
 ## When to use
 
-Use when asked to clone, mirror, snapshot, or archive a site as servable static HTML. Do not use for live editing, CMS migration, or content behind logins.
+Use when asked to clone a site end-to-end, or to run the whole pipeline on an
+existing mirror. For a single stage, call that stage's skill directly.
 
 ## Setup
 
-Helpers are Node.js scripts with dependencies declared in `scripts/package.json`. The machine provides pnpm — install once (isolated to the skill dir, nothing global):
+This skill has no scripts of its own — it orchestrates the stage skills
+below, each of which documents its own setup. The only shared artifact is the
+per-mirror state file `<site-dir>/.pipeline.json`, written by detection during
+the fetch stage.
+
+## Pass 0 — Confirm the CMS
+
+Read `cms` from `<site-dir>/.pipeline.json` (written by `site-fetch` at
+handoff). Only when starting mid-pipeline on a mirror that lacks it, run
+detection yourself — the script lives with the first stage:
 
 ```sh
-cd <skill-dir>/scripts && pnpm install
+node .agents/skills/site-fetch/scripts/detect-cms.mjs sites/<domain>
 ```
 
-## Pass 1 — Recon
+This prints `cms=<wordpress|squarespace|ghost|generic>` with the evidence and
+writes `sites/<domain>/.pipeline.json`:
 
-1. Enumerate content pages: fetch `/sitemap.xml` (plus sitemap-index children) and the homepage `/` — sitemaps often omit the root. Record every URL with its canonical mapping in `inventory.txt`.
-2. Fingerprint the stack: note the `Server` header, generator meta tags, and framework markers (e.g. Squarespace 7.1 `templateVersion`/`websiteId`, YUI/sqs markers).
-3. Test whether JS is required: `curl` a few pages with the default user agent, strip scripts, and confirm the full rendered text is present. If content needs JS, stop and report — this skill mirrors static HTML only.
-4. Inventory asset hosts AND extensions: list every CDN/media/font host referenced, and every asset file extension seen (images, css, js, fonts, video). The extension list drives the Pass 2 allow rules.
-5. Check for walls: a default-UA `curl` should return HTTP 200; send a small burst (10 quick requests) to detect rate limiting; confirm there is no password wall, bot check, or auth gate.
+```json
+{
+  "cms": "wordpress",
+  "detectedAt": "...",
+  "detector": "site-fetch/detect-cms.mjs",
+  "evidence": ["..."]
+}
+```
 
-## Pass 2 — Mirror (HTTrack in Docker)
+Detection is marker-based (generator tags, `wp-json`/`wp-includes` paths,
+`templateVersion`/`SQUARESPACE_CONTEXT`, Ghost markers) over page HTML only —
+mislabeled CSS/JS bundles and feeds are skipped, since their innards (e.g.
+icon-font brand glyphs) are not CMS evidence. Markers are chosen to survive
+cleanup (`wp-content/` asset subpaths, `wp-block-*` classes), so a mid-pipeline
+re-run agrees with the handoff value. Generic fallback when nothing
+matches — re-run it if the mirror changes CMS families mid-job.
 
-Mirror with HTTrack via Docker. Last match wins, so deny-all comes first. Never use `-it` (fails without a TTY); never use `--max-files` (it caps per-file bytes, not file count, and cancels assets):
+## Pass 1..4 — Cascade (one subagent per stage, in order)
+
+Run exactly one stage at a time, in this order. Give each subagent the site
+dir, the `cms` value from `.pipeline.json`, and the previous stage's verify
+output. Start the next stage only when the previous stage reports all checks
+green; on red, stop and report to the human instead of skipping ahead.
+
+1. **Fetch** (`site-fetch`): mirror the live site (or adopt the existing
+   mirror), flatten, verify links. Output: raw mirror + recon notes.
+2. **Cleanup** (`site-cleanup`): organize assets, rewrite references, trim
+   platform chrome. Follow that skill's `## CMS specifics` section for the
+   detected CMS.
+3. **Optimize** (`site-optimize`): audit dead weight and mergeable CSS, apply
+   accepted findings. Same CMS-section rule.
+4. **SEO** (`site-seo`): fix tags, generate `robots.txt`/`sitemap.xml`/
+   `llms.txt`.
+
+Every stage ends with its own verify pass plus the repo gate (`pnpm lint`
+from the repo root, `pnpm format` to fix, then re-run that stage's checks).
+
+## Pass 5 — Record the manifest
+
+After the cascade is green, write the audit trail — one committed file per
+mirror, so the work can be audited afterwards without re-running anything:
 
 ```sh
-docker run --rm --entrypoint httrack \
-  --user "$(id -u):$(id -g)" \
-  -v "$(pwd)":/app -w /app \
-  ralfbs/httrack:latest \
-  "<seed-url-1>" "<seed-url-2>" \
-  -O /app/site-httrack \
-  "-*" \
-  "+example.com/*" \
-  "+*.cdn-host.com/*.jpg*" "+*.cdn-host.com/*.jpeg*" \
-  "+*.cdn-host.com/*.png*" "+*.cdn-host.com/*.gif*" \
-  "+*.cdn-host.com/*.svg*" "+*.cdn-host.com/*.webp*" \
-  "+*.cdn-host.com/*.css*" "+*.cdn-host.com/*.js*" \
-  "+*.cdn-host.com/*.woff*" "+*.cdn-host.com/*.woff2*" \
-  "+*.cdn-host.com/*.ttf*" "+*.cdn-host.com/*.eot*" \
-  "+*.cdn-host.com/*.ico*" "+*.cdn-host.com/*.json*" \
-  "-*report_url*" \
-  --depth=4 --ext-depth=2 --max-size=2000000000 -v
+node .agents/skills/site-clone/scripts/write-manifest.mjs sites/<domain>
+# writes ./<domain>.manifest.md (override with --out <path>)
 ```
 
-Filter rules (order matters):
+The script re-runs every stage's checks read-only (link check, the three
+audits) and records: CMS + detection evidence, inventory (pages, files, byte
+totals), each check's exit code with full output, and the repo commit. Gaps
+are recorded, not hidden — a nonzero check still writes the manifest. The
+manifest is git-ignored working data: keep it next to the mirror it describes,
+don't commit it.
 
-- `"-*"` first: deny everything, then allow selectively.
-- Bare-domain allow `+example.com/*` matches the apex host only.
-- CDN/subdomain assets need per-extension wildcards (`+*.cdn.com/*.ext*` for each extension found in recon); bare patterns do not match subdomains.
-- Add host-specific allows as needed (e.g. `+*.gravatar.com/*.js*`).
-- Late denies after the allows exclude trackers (e.g. `-*report_url*`).
-- Caps: `--depth=4 --ext-depth=2` scope the crawl; `--max-size=2000000000` (2GB) is the whole-mirror byte budget — raise it for very large sites, never size it near the expected total. Optional: `--max-time=3600` bounds runaway runs.
-- Seed explicit page URLs from `inventory.txt`, one argument per URL. Verify each seed first; drop dead seeds (a live 404 seed fails its branch).
-- Video: only add `*.mp4*`/`*.webm*` allows and video-CDN hosts when recon shows video; video files are huge.
+## Done means
 
-## Pass 3 — Flatten / clean
+`.pipeline.json` names the detected CMS; every stage ran in order with green
+verifies; the mirror is clean, linked, discoverable, and lint-clean;
+`<domain>.manifest.md` records the whole run for later audit.
 
-HTTrack stores each host in its own directory. Flatten into a single servable tree with the shipped script (it also handles the re-clone swap):
+## Sources and credit
 
-```sh
-node <skill-dir>/scripts/flatten.mjs site-httrack site <main-host>
-```
-
-What it does: moves the main-host contents plus each asset-host directory up one level into the destination; drops one `../` level from cross-host references; strips tracking query params; rewrites complete-value `href="/"` and `"/#frag"` to the local root; skips binary files (NUL byte in the first 8KB) so binaries HTTrack stored as `*/index.html` are never corrupted; writes `site/.mirror-info.json`; refuses to run when source and destination are the same. Top-level HTTrack files (`hts-cache`, `index.html`, `cookies.txt`) are left in the mirror dir — delete it (`rm -rf site-httrack`) after verifying, plus `site-prev` once the new tree checks out.
-
-Then handle dangling same-origin links (pages HTTrack never mirrors, e.g. `/search`, redirect-to-file URLs): download genuinely downloadable targets into the tree and rewrite the link, otherwise absolutize the link back to `https://` so it stays live.
-
-Then localize responsive variants — HTTrack 3.49 does not parse `srcset`, so run the shipped script:
-
-```sh
-node <skill-dir>/scripts/localize-srcset.mjs site <main-host>
-```
-
-What it covers: every same-origin image URL in `srcset`, `data-large-file`, and `data-orig-file` attributes — downloads each variant into the same upload directory as `<base>__w{W}[h{H}].ext` (bare originals keep bare names), dedupes identical bytes, and rewrites each reference to the page-relative local path. Idempotent: re-runs change nothing. What stays live: foreign-host URLs (CDN, gravatar), non-image URLs, and failed downloads.
-
-## Pass 4 — Verify
-
-1. Link resolution: `node <skill-dir>/scripts/verify-links.mjs site` — fails on any broken local link; fix or re-mirror before proceeding.
-2. Serve test: `node <skill-dir>/scripts/serve-local.mjs site`, then open `http://127.0.0.1:8000/` and click through key pages; confirm `Content-Type` headers are correct (the server sniffs magic bytes for extensionless binaries).
-3. Empty-file repair: `find site -type f -size 0` — re-download every zero-byte file (fetch with retries), then re-run steps 1–2.
-4. Write `site/.clone-report.json` with page/asset counts, failures, and links left live.
-5. Repo gate: from the repo root run `pnpm lint` (`pnpm format` to fix, then re-run steps 1–2).
-
-## Scope rules
-
-- Same-origin HTML only: mirror HTML pages from the target host; other hosts' HTML stays live.
-- Assets anywhere: images, CSS, JS, and fonts may be mirrored from any allowed host.
-- External links stay live: off-site links, meta/discovery links, feeds, search, comments, and like buttons keep pointing at the live site.
-
-## Failure modes (learned the hard way)
-
-- Flood: default-accept filters + external depth once pulled 101MB across 40+ hosts. The deny-first rule set above is what prevents a repeat.
-- `--max-files` is not a file-count cap (it limits per-file bytes for non-HTML) — never use it; the 2000-byte default in old recipes cancels every asset.
-- `--max-size` is the whole-mirror byte budget, not per-file — size it above the expected mirror (default 2GB here).
-- Empty downloads: HTTrack occasionally writes 0-byte image files; Pass 4 step 3 exists for exactly this.
-- Binaries named `*.html`: query-string assets land as `<name>.jpg|png/index.html`; never UTF-8 rewrite them (flatten.mjs skips NUL-containing files) and serve them by magic bytes.
-- 404 seeds: verify each seed URL first; drop dead seeds (e.g. a `/blog/...` URL that 404s live) so they don't fail the run.
+- Approach re-interpreted (in our own words) from the
+  [Choice OMG WordPress-to-static playbook](https://landing.choice.marketing/downloads/wordpress-to-static-site-agent-playbook.txt)
+  (CC BY 4.0, Choice Online Marketing Group).
+- Head-plumbing checklist inspired by [Surreal's WordPress-to-static guide](https://www.surrealcms.com/blog/moving-a-wordpress-site-to-static-html).

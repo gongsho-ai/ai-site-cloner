@@ -31,8 +31,10 @@ Commit gate: `git config core.hooksPath .githooks` (runs `pnpm lint` on every co
 Work in order; each skill states its own verify pass, and every pass ends
 with the repo gate (`pnpm lint`, fix with `pnpm format`).
 
-1. **Clone** — call the `site-clone` skill: mirror the live site, flatten the
-   multi-host output into `sites/<domain>/`.
+1. **Clone** (`site-clone` skill): detects the CMS, then runs each
+   stage below as a subagent in order. **Fetch** (`site-fetch`):
+   mirror the live site, flatten the multi-host output into
+   `sites/<domain>/`.
 2. **Clean up** — call the `site-cleanup` skill: move every non-page asset
    under `assets/`, rewrite references, strip feeds/comments/platform tags.
 3. **Optimize** — call the `site-optimize` skill: audit dead CSS/JS/meta and
@@ -40,6 +42,8 @@ with the repo gate (`pnpm lint`, fix with `pnpm format`).
 4. **SEO** — call the `site-seo` skill: fix titles/descriptions/cards, generate
    `robots.txt`, `sitemap.xml`, `llms.txt`.
 5. **Verify** — check-links exit 0, audits clean, serve smoke test all-200.
+6. **Record** — `node .agents/skills/site-clone/scripts/write-manifest.mjs sites/<domain>`
+   writes the git-ignored `<domain>.manifest.md`: CMS, inventory, every check's output.
 
 ## Run locally
 

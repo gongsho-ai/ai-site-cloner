@@ -108,6 +108,22 @@ Done means: every page's head holds only what renders it; no comments remain
 outside license headers; every remaining finding is explicitly accepted;
 counts balance; pages render clean.
 
+## CMS specifics
+
+The orchestrator (`site-clone`) passes the detected `cms` value (also
+recorded in `<site-dir>/.pipeline.json`) — follow only the matching
+subsection below. The audit's per-rule `cms` tags mirror this split.
+
+- **WordPress**: `dead-emoji-loader`, `dead-rtl-loader`,
+  `dead-search-sampler`, `remote-login`, `actionbar`, junk `twitter:*` tags
+  and `wp-block-*-inline-css` merge runs.
+- **Squarespace**: the provisional `sqsp-bundle` / template-context findings
+  (verify against a real export first); `dead-css`, `dead-runtime`,
+  `junk-meta`, `mergeable-css`, and `dynamic-injector` apply as-is — they key
+  off evidence, not platform names.
+- **Ghost / Generic**: only the generic rules (`dead-css`, `dead-runtime`,
+  `junk-meta`, `mergeable-css`, `dynamic-injector`).
+
 ## Sources and credit
 
 - Approach and ordering rules re-interpreted (in our own words) from the

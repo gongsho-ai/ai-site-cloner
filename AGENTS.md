@@ -22,14 +22,15 @@ never hoist, share, or symlink dependencies between skills.
 
 ## Commands
 
-| Command                                                                   | Purpose                                                           |
-| ------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `pnpm serve -- --dir sites/<domain> [-- --port 8080]`                     | Serve one mirror locally                                          |
-| `pnpm flatten -- --main-host <domain> [--src site-httrack]`               | Flatten a fresh HTTrack mirror (dst defaults to `sites/<domain>`) |
-| `pnpm lint`                                                               | eslint + prettier check (whole repo)                              |
-| `pnpm format`                                                             | prettier rewrite (then re-run the checks below)                   |
-| `node <skill>/scripts/*-audit.mjs site`                                   | Skill audit passes (read-only)                                    |
-| `node .agents/skills/site-cleanup/scripts/check-links.mjs sites/<domain>` | Link gate, must exit 0                                            |
+| Command                                                                    | Purpose                                                           |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `pnpm serve -- --dir sites/<domain> [-- --port 8080]`                      | Serve one mirror locally                                          |
+| `pnpm flatten -- --main-host <domain> [--src site-httrack]`                | Flatten a fresh HTTrack mirror (dst defaults to `sites/<domain>`) |
+| `pnpm lint`                                                                | eslint + prettier check (whole repo)                              |
+| `pnpm format`                                                              | prettier rewrite (then re-run the checks below)                   |
+| `node <skill>/scripts/*-audit.mjs site`                                    | Skill audit passes (read-only)                                    |
+| `node .agents/skills/site-cleanup/scripts/check-links.mjs sites/<domain>`  | Link gate, must exit 0                                            |
+| `node .agents/skills/site-clone/scripts/write-manifest.mjs sites/<domain>` | Write the git-ignored `<domain>.manifest.md` audit trail          |
 
 ## Verify after any change
 

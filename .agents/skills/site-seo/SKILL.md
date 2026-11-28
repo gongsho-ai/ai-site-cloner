@@ -110,6 +110,16 @@ This writes into the site root. Rules it follows (from the verified specs):
 3. Repo gate: from the repo root run `pnpm lint` (`pnpm format` to fix),
    then re-run step 1.
 
+## CMS specifics
+
+This skill is CMS-agnostic — every check keys off page content, not platform
+markers. Known per-CMS wrinkles the audit already handles generically:
+
+- **WordPress**: boilerplate `twitter:description` ("Visit the post for more.")
+  and missing descriptions on attachment pages both surface as ordinary gaps.
+- **Squarespace / Ghost / Generic**: no special cases; if one appears, add it
+  here rather than forking the checks.
+
 ## Spec sources
 
 - Open Graph required/optional tags and structured properties: https://ogp.me/

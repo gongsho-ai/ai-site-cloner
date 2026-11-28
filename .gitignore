@@ -3,6 +3,8 @@ node_modules/
 
 # cloned sites are working data, not source — never commit them
 sites/
+# generated audit trails stay local with the mirrors they describe
+*.manifest.md
 
 # logs
 *.log
@@ -10,3 +12,5 @@ sites/
 # OS noise
 .DS_Store
 Thumbs.db
+
+*.manifest.md
