@@ -1,0 +1,23 @@
+{
+  "name": "site-cloner",
+  "private": true,
+  "license": "MIT",
+  "author": "Kris Meister",
+  "type": "module",
+  "description": "Static site mirrors (one dir per domain under sites/) plus local tooling (runtime is Node.js stdlib only; lint/format tooling via pnpm).",
+  "packageManager": "pnpm@12.23.0",
+  "scripts": {
+    "serve": "node serve.js",
+    "flatten": "node flatten-httrack.js",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "eslint": "^10.0.0",
+    "prettier": "^3.0.0"
+  },
+  "engines": {
+    "node": ">=20.19.0"
+  }
+}

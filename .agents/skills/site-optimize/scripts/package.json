@@ -1,0 +1,15 @@
+{
+  "name": "site-optimize-scripts",
+  "description": "Dead-weight audit helpers for the site-optimize skill.",
+  "dependencies": {
+    "cheerio": "^1.0.0",
+    "clean-css": "^5.0.0",
+    "html-minifier-terser": "^7.0.0",
+    "terser": "^5.0.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "private": true,
+  "type": "module"
+}

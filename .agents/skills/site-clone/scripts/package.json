@@ -1,0 +1,9 @@
+{
+  "name": "site-clone-scripts",
+  "private": true,
+  "type": "module",
+  "description": "Helper scripts for the site-clone skill.",
+  "dependencies": {
+    "cheerio": "^1.0.0"
+  }
+}

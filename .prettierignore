@@ -1,0 +1,8 @@
+# Never reformat vendored output: the lockfile must stay byte-exact for pnpm,
+# and third-party bundles under sites/ are not ours to restyle.
+pnpm-lock.yaml
+sites/**/assets/
+# The mirror tree is pipeline output, not source: generated files plus
+# reorganized third-party HTML the skills parse with DOM tools that don't
+# care about whitespace — formatting them would only churn bytes.
+sites/

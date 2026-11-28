@@ -1,0 +1,12 @@
+# dependencies (installed per directory via pnpm; lockfiles are committed)
+node_modules/
+
+# cloned sites are working data, not source — never commit them
+sites/
+
+# logs
+*.log
+
+# OS noise
+.DS_Store
+Thumbs.db

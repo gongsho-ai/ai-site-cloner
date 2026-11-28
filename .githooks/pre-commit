@@ -1,0 +1,18 @@
+#!/bin/sh
+# Pre-commit gate: run the repo lint (eslint + prettier check).
+# Enable with: git config core.hooksPath .githooks
+# Check-only on purpose: auto-formatting inside a hook would silently rewrite
+# what's being committed. If this fails, run `pnpm format`, review the diff,
+# stage it, and commit again.
+set -e
+
+if ! command -v pnpm >/dev/null 2>&1; then
+  echo "pre-commit: pnpm not found on PATH — skipping lint (install pnpm to enforce the gate)" >&2
+  exit 0
+fi
+
+if ! pnpm lint; then
+  echo "" >&2
+  echo "pre-commit: lint failed — run \`pnpm format\`, review the diff, stage it, and commit again." >&2
+  exit 1
+fi
